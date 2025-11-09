@@ -1,0 +1,82 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>OSPF Network & Wildcard Converter</title>
+  <style>
+    body{font-family:Inter,Arial,sans-serif;max-width:760px;margin:32px auto;padding:16px}
+    input, button, select {font-size:16px;padding:8px;margin:6px 0;width:100%;}
+    .row{display:flex;gap:8px}
+    .col{flex:1}
+    pre{background:#f4f4f4;padding:12px;border-radius:6px}
+    label{font-weight:600;margin-top:8px;display:block}
+  </style>
+</head>
+<body>
+  <h1>OSPF Network & Wildcard Converter</h1>
+  <p>Enter an IP with subnet (either <code>192.168.1.5/24</code> or <code>192.168.1.5 255.255.255.0</code>).</p>
+
+  <label for="input">IP / Mask</label>
+  <input id="input" placeholder="e.g. 10.10.145.155/26  or  10.10.145.155 255.255.255.192" />
+
+  <button id="convert">Convert</button>
+
+  <h3>Result</h3>
+  <pre id="result">No result yet.</pre>
+
+  <script>
+    function ipToInt(ip) {
+      const parts = ip.split('.').map(Number);
+      return ((parts[0]<<24) >>> 0) + ((parts[1]<<16)>>>0) + ((parts[2]<<8)>>>0) + (parts[3]>>>0);
+    }
+    function intToIp(i) {
+      return [
+        (i >>> 24) & 0xFF,
+        (i >>> 16) & 0xFF,
+        (i >>> 8) & 0xFF,
+        i & 0xFF
+      ].join('.');
+    }
+    function parseInput(s) {
+      s = s.trim();
+      if (s.indexOf('/') !== -1) {
+        const [ip, prefix] = s.split('/');
+        const p = parseInt(prefix,10);
+        if (isNaN(p) || p<0 || p>32) throw "Invalid prefix length";
+        return {ip: ip.trim(), prefix: p};
+      }
+      const parts = s.split(/\s+/);
+      if (parts.length === 2) {
+        const ip = parts[0];
+        const mask = parts[1];
+        const maskInt = ipToInt(mask);
+        let count = 0;
+        for (let i=31;i>=0;i--) {
+          if ((maskInt & (1<<i)) !== 0) count++;
+        }
+        return {ip: ip.trim(), prefix: count};
+      }
+      throw "Input must be IP/MASK or 'IP MASK'";
+    }
+
+    document.getElementById('convert').addEventListener('click', ()=> {
+      const inp = document.getElementById('input').value;
+      const out = document.getElementById('result');
+      try {
+        const p = parseInput(inp);
+        const ipInt = ipToInt(p.ip);
+        const maskInt = p.prefix === 0 ? 0 : (~0 << (32 - p.prefix)) >>> 0;
+        const netInt = ipInt & maskInt;
+        const wildcardInt = (~maskInt) >>> 0;
+        out.textContent = "";
+        out.textContent += `Input: ${p.ip}/${p.prefix}\n`;
+        out.textContent += `Network: ${intToIp(netInt)}  Mask: ${intToIp(maskInt)}  (/ ${p.prefix})\n`;
+        out.textContent += `Wildcard: ${intToIp(wildcardInt)}\n\n`;
+        out.textContent += `Example OSPF command:\n  network ${intToIp(netInt)} ${intToIp(wildcardInt)} area <area-id>`;
+      } catch (err) {
+        out.textContent = "Error: " + err;
+      }
+    });
+  </script>
+</body>
+</html>
